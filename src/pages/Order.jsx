@@ -1,84 +1,104 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { PACKAGES, SCHEDULES, BANK_ACCOUNTS, rupiah } from "../data/packages";
 import { WA_LINK } from "../components/chatbotData";
 import { useAuth } from "../context/AuthContext";
-import { useCatering } from "../context/CateringContext";
-
-// Perkecil resolusi pratinjau gambar agar tidak memenuhi kuota localStorage
-function compressImage(file) {
-  return new Promise((resolve) => {
-    if (!file) return resolve(null);
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const maxWidth = 500;
-        const scale = Math.min(1, maxWidth / img.width);
-        canvas.width = img.width * scale;
-        canvas.height = img.height * scale;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.7));
-      };
-      img.onerror = () => resolve(null);
-      img.src = e.target.result;
-    };
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(file);
-  });
-}
+import { createOrder, validateProof } from "../lib/orders";
 
 export default function Order() {
   const [params] = useSearchParams();
   const { user } = useAuth();
-  const { createOrder } = useCatering();
 
   const initialPkg = PACKAGES.some((p) => p.id === params.get("paket"))
     ? params.get("paket")
     : PACKAGES[0].id;
 
   const [pkgId, setPkgId] = useState(initialPkg);
-  const [customerName, setCustomerName] = useState(user?.name || "Pelanggan Demo");
   const [schedule, setSchedule] = useState(SCHEDULES[0].label);
   const [address, setAddress] = useState("");
   const [preference, setPreference] = useState("");
   const [proofFile, setProofFile] = useState(null);
   const [proofPreview, setProofPreview] = useState(null);
+  const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
 
   const pkg = PACKAGES.find((p) => p.id === pkgId) || PACKAGES[0];
   const isRequestPkg = pkg.id === "request";
 
-  async function handleFileChange(file) {
-    setProofFile(file);
+  useEffect(() => {
+    return () => {
+      if (proofPreview) URL.revokeObjectURL(proofPreview);
+    };
+  }, [proofPreview]);
+
+  function handleFileChange(file) {
+    setError("");
+    if (proofPreview) URL.revokeObjectURL(proofPreview);
+
     if (!file) {
+      setProofFile(null);
       setProofPreview(null);
       return;
     }
-    const compressed = await compressImage(file);
-    setProofPreview(compressed);
+
+    const validationError = validateProof(file);
+    if (validationError) {
+      setError(validationError);
+      setProofFile(null);
+      setProofPreview(null);
+      return;
+    }
+
+    setProofFile(file);
+    setProofPreview(URL.createObjectURL(file));
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (!user) {
+      setError("Silakan masuk ke akun pelanggan terlebih dahulu untuk memesan.");
+      return;
+    }
+
     setSubmitting(true);
-    const proofUrl = proofPreview || (await compressImage(proofFile));
+    setError("");
 
-    createOrder({
-      customer: customerName.trim() || "Pelanggan Demo",
-      pkg: pkg.name,
-      amount: pkg.price,
-      schedule,
-      address: address.trim(),
-      preference: preference.trim(),
-      proofUrl,
-    });
+    try {
+      await createOrder({
+        userId: user.id,
+        pkg: pkg.name,
+        amount: isRequestPkg ? null : pkg.price,
+        schedule,
+        address: address.trim(),
+        preference: preference.trim(),
+        proofFile,
+      });
+      setSent(true);
+    } catch (err) {
+      setError(err.message || "Terjadi kesalahan saat mengirim pesanan.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
-    setSubmitting(false);
-    setSent(true);
+  if (!user) {
+    return (
+      <div className="mx-auto max-w-lg space-y-4 rounded-2xl border border-amber-300 bg-amber-50 p-6 text-center">
+        <h1 className="text-xl font-bold text-stone-900">Masuk Diperlukan</h1>
+        <p className="text-sm text-stone-700">
+          Untuk memesan paket catering dan mengunggah bukti pembayaran, silakan masuk atau daftar akun pelanggan terlebih dahulu.
+        </p>
+        <div className="pt-2">
+          <Link
+            to="/masuk"
+            className="inline-block rounded-full bg-abi-red px-5 py-2.5 text-sm font-bold text-white hover:bg-red-700"
+          >
+            Masuk / Daftar Sekarang
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   if (sent) {
@@ -86,15 +106,15 @@ export default function Order() {
       <div className="mx-auto max-w-lg space-y-4 rounded-2xl border border-green-300 bg-green-100 p-6">
         <h1 className="text-xl font-bold text-green-900">Pesanan berhasil dikirim!</h1>
         <p className="text-sm text-green-800">
-          Pesanan atas nama <b>{customerName}</b> ({pkg.name}) sudah masuk ke antrean verifikasi pemilik.
+          Pesanan atas nama <b>{user.name || user.email}</b> ({pkg.name}) sudah masuk ke antrean verifikasi pemilik.
           Langganan 28 kali pengantaran akan aktif setelah pembayaran disetujui.
         </p>
         <div className="flex flex-wrap gap-3 pt-2">
           <Link
-            to="/masuk"
+            to="/pelanggan"
             className="rounded-full bg-abi-red px-4 py-2 text-sm font-bold text-white hover:bg-red-700"
           >
-            Cek Simulasi di Akun Pemilik / Pelanggan
+            Ke Dashboard Pelanggan
           </Link>
           <button
             type="button"
@@ -103,7 +123,9 @@ export default function Order() {
               setAddress("");
               setPreference("");
               setProofFile(null);
+              if (proofPreview) URL.revokeObjectURL(proofPreview);
               setProofPreview(null);
+              setError("");
             }}
             className="rounded-full border border-green-800 px-4 py-2 text-sm font-semibold text-green-900 hover:bg-green-200/60"
           >
@@ -124,11 +146,9 @@ export default function Order() {
         <span className="text-sm font-semibold">Nama Pemesan</span>
         <input
           type="text"
-          required
-          value={customerName}
-          onChange={(e) => setCustomerName(e.target.value)}
-          className={field}
-          placeholder="Masukkan nama lengkap"
+          readOnly
+          value={user.name || user.email || ""}
+          className={`${field} bg-stone-100 text-stone-600 cursor-not-allowed`}
         />
       </label>
 
@@ -206,11 +226,11 @@ export default function Order() {
 
       <label className="block">
         <span className="text-sm font-semibold">
-          Bukti transfer {isRequestPkg && "(opsional untuk Paket Request)"}
+          Bukti transfer {isRequestPkg ? "(opsional untuk Paket Request)" : "(JPG/PNG/WEBP, maks 2 MB)"}
         </span>
         <input
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp"
           required={!isRequestPkg}
           onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
           className={field}
@@ -223,6 +243,12 @@ export default function Order() {
           />
         )}
       </label>
+
+      {error && (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      )}
 
       <button
         disabled={submitting}
