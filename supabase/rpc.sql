@@ -55,6 +55,11 @@ begin
 
   if v_del.status = p_status then return; end if;   -- idempotent
 
+  -- Hari pengganti yang di-"Reset" tetap berstatus 'replacement'.
+  -- Kalau berubah jadi 'pending' biasa, hari pengganti itu tidak bisa dihapus lagi
+  -- saat hari yang libur/gagal di-reset (Reset harus dilakukan di hari yang Libur/Gagal).
+  if v_del.status = 'replacement' and p_status = 'pending' then return; end if;
+
   v_old_nc := v_del.status in ('holiday','failed');
   v_new_nc := p_status     in ('holiday','failed');
 
