@@ -9,6 +9,7 @@ import Home from "./pages/Home";
 import Packages from "./pages/Packages";
 import Order from "./pages/Order";
 import Login from "./pages/Login";
+import NotFound from "./pages/NotFound";
 import CustomerDashboard from "./pages/customer/Dashboard";
 import DayOff from "./pages/customer/DayOff";
 import Payments from "./pages/admin/Payments";
@@ -38,6 +39,8 @@ export default function App() {
               <Route path="/paket" element={<Packages />} />
               <Route path="/pesan" element={<Order />} />
               <Route path="/masuk" element={<Login />} />
+              {/* 404: harus di dalam layout publik supaya navbar tetap tampil */}
+              <Route path="*" element={<NotFound />} />
             </Route>
 
             {/* Pelanggan */}
@@ -66,8 +69,6 @@ export default function App() {
               <Route path="pengantaran" element={<DeliveryLog />} />
               <Route path="pelanggan" element={<Customers />} />
             </Route>
-
-            <Route path="*" element={<p className="p-8">Halaman tidak ditemukan.</p>} />
           </Routes>
         </BrowserRouter>
       </CateringProvider>
