@@ -16,7 +16,7 @@ export default function AbiAssistant() {
 
   const activeSub =
     user?.role === "customer"
-      ? subscriptions.find((s) => s.customer === user.name) || subscriptions[0]
+      ? subscriptions.find((s) => s.status === "aktif") || subscriptions[0] || null
       : null;
 
   const initialChips =

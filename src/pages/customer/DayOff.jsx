@@ -1,15 +1,16 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useCatering } from "../../context/CateringContext";
 
 export default function DayOff() {
   const { user } = useAuth();
-  const { subscriptions, dayOffs, requestDayOff } = useCatering();
+  const { subscriptions, dayOffs, requestDayOff, loading, error } = useCatering();
 
-  const mySub =
-    subscriptions.find((s) => s.customer === user?.name) || subscriptions[0];
+  // Hanya langganan aktif milik pelanggan ini (tanpa fallback ke data orang lain)
+  const mySub = subscriptions.find((s) => s.status === "aktif") || null;
 
-  const myRequests = dayOffs.filter((d) => d.customer === (user?.name || "Pelanggan Demo"));
+  const myRequests = dayOffs.filter((d) => d.userId === user?.id);
   const blockedDates = new Set(
     myRequests.filter((r) => r.status !== "ditolak").map((r) => r.date)
   );
@@ -33,13 +34,29 @@ export default function DayOff() {
 
   function submit(e) {
     e.preventDefault();
-    if (!effectiveDate || blockedDates.has(effectiveDate)) return;
+    if (!mySub || !effectiveDate || blockedDates.has(effectiveDate)) return;
     requestDayOff({
-      customer: user?.name || "Pelanggan Demo",
+      subId: mySub.id,
       date: effectiveDate,
       reason: reason.trim(),
     });
     setReason("");
+  }
+
+  if (loading) return <p className="text-sm text-stone-500">Memuat data...</p>;
+
+  if (!mySub) {
+    return (
+      <div className="max-w-lg space-y-3 rounded-2xl border border-stone-200 bg-white p-6">
+        <h1 className="text-xl font-extrabold">Belum ada langganan aktif</h1>
+        <p className="text-sm text-stone-600">
+          Pengajuan libur bisa dilakukan setelah langgananmu aktif.
+        </p>
+        <Link to="/pesan" className="inline-block rounded-full bg-abi-red px-4 py-1.5 text-sm font-bold text-white">
+          Pesan Sekarang
+        </Link>
+      </div>
+    );
   }
 
   const field = "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm";
@@ -52,6 +69,12 @@ export default function DayOff() {
           Libur yang disetujui tidak mengurangi jatah 28 kali pengantaran. Hari pengganti dijadwalkan otomatis di akhir periode.
         </p>
       </div>
+
+      {error && (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+          {error}
+        </p>
+      )}
 
       <form onSubmit={submit} className="space-y-3 rounded-2xl border border-stone-200 bg-white p-5">
         <label className="block">

@@ -12,7 +12,7 @@ export default function NotificationBell() {
   const list = notifications.filter((n) => {
     if (n.targetRole !== user.role) return false;
     if (user.role === "admin") return true;
-    return n.customer === user.name;
+    return n.userId === user.id;
   });
 
   const unreadCount = list.filter((n) => !n.read).length;

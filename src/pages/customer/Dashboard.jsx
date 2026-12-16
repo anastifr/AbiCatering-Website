@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
 import { useCatering } from "../../context/CateringContext";
 import { SCHEDULES } from "../../data/packages";
 import { summarize, TOTAL, STATUS_STYLE, STATUS_LABEL } from "../../lib/subscription";
@@ -8,34 +7,51 @@ import ProgressBar from "../../components/ProgressBar";
 import DeliveryGrid from "../../components/DeliveryGrid";
 
 export default function CustomerDashboard() {
-  const { user } = useAuth();
-  const { subscriptions, scheduleChanges, requestScheduleChange } = useCatering();
+  const { subscriptions, scheduleChanges, requestScheduleChange, loading, error } = useCatering();
 
-  const mySubs = subscriptions.filter((s) => s.customer === user?.name);
-  const list = mySubs.length > 0 ? mySubs : [subscriptions[0]];
+  // Context hanya berisi langganan milik pelanggan yang login (dijaga RLS), tanpa fallback data orang lain
+  const list = subscriptions;
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  const sub = list[selectedIndex] || list[0];
-  const s = summarize(sub.deliveries);
+  const sub = list[selectedIndex] || list[0] || null;
+  const s = sub ? summarize(sub.deliveries) : null;
 
   const [newSchedule, setNewSchedule] = useState(SCHEDULES[0].label);
   const [scheduleReason, setScheduleReason] = useState("");
 
-  const myScheduleChanges = scheduleChanges.filter(
-    (c) => c.customer === (user?.name || sub.customer)
-  );
+  const myScheduleChanges = sub ? scheduleChanges.filter((c) => c.subId === sub.id) : [];
 
   function handleScheduleSubmit(e) {
     e.preventDefault();
-    if (!newSchedule || newSchedule === sub.schedule) return;
+    if (!sub || !newSchedule || newSchedule === sub.schedule) return;
     requestScheduleChange({
       subId: sub.id,
-      customer: user?.name || sub.customer,
       fromSchedule: sub.schedule,
       toSchedule: newSchedule,
       reason: scheduleReason.trim(),
     });
     setScheduleReason("");
+  }
+
+  if (loading) {
+    return <p className="text-sm text-stone-500">Memuat data langgananmu...</p>;
+  }
+
+  if (!sub) {
+    return (
+      <div className="space-y-3 rounded-2xl border border-stone-200 bg-white p-6 text-center">
+        <h1 className="text-xl font-extrabold">Belum ada langganan aktif</h1>
+        <p className="text-sm text-stone-600">
+          Langganan muncul di sini setelah pembayaranmu diverifikasi oleh pemilik.
+        </p>
+        <Link
+          to="/pesan"
+          className="inline-block rounded-full bg-abi-red px-4 py-1.5 text-sm font-bold text-white hover:bg-red-700"
+        >
+          Pesan Sekarang
+        </Link>
+      </div>
+    );
   }
 
   return (
@@ -49,6 +65,12 @@ export default function CustomerDashboard() {
           + Perpanjang / Pesan Baru
         </Link>
       </div>
+
+      {error && (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+          {error}
+        </p>
+      )}
 
       {list.length > 1 && (
         <div className="flex flex-wrap gap-2">
