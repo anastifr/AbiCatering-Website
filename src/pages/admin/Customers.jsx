@@ -1,23 +1,27 @@
-import { useState } from "react";
-import { useCatering } from "../../context/CateringContext";
+import { useEffect, useState } from "react";
 import { summarize, TOTAL } from "../../lib/subscription";
+import { usePagedSubscriptions, PAGE_SIZE } from "../../hooks/usePagedSubscriptions";
+import Pagination from "../../components/Pagination";
 
 export default function Customers() {
-  const { subscriptions } = useCatering();
   const [query, setQuery] = useState("");
+  const [search, setSearch] = useState(""); // query yang sudah di-debounce
   const [filter, setFilter] = useState("semua"); // semua | aktif | selesai
+  const [page, setPage] = useState(0);
 
-  const filtered = subscriptions.filter((sub) => {
-    const s = summarize(sub.deliveries);
-    if (filter === "aktif" && s.done) return false;
-    if (filter === "selesai" && !s.done) return false;
-    if (!query.trim()) return true;
-    const q = query.toLowerCase();
-    return (
-      sub.customer.toLowerCase().includes(q) ||
-      sub.pkg.toLowerCase().includes(q) ||
-      (sub.address || "").toLowerCase().includes(q)
-    );
+  // Tunggu 400 ms setelah berhenti mengetik agar tidak menembak database di setiap huruf
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(query);
+      setPage(0);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const { rows: filtered, total, loading, error } = usePagedSubscriptions({
+    page,
+    status: filter,
+    search,
   });
 
   return (
@@ -40,7 +44,10 @@ export default function Customers() {
           />
           <select
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            onChange={(e) => {
+              setFilter(e.target.value);
+              setPage(0);
+            }}
             className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm"
           >
             <option value="semua">Semua Status</option>
@@ -50,7 +57,11 @@ export default function Customers() {
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {error && <p className="text-sm font-semibold text-red-700">{error}</p>}
+
+      {loading ? (
+        <p className="text-sm text-stone-500">Memuat data pelanggan...</p>
+      ) : filtered.length === 0 ? (
         <p className="rounded-xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">
           Tidak ada data pelanggan yang cocok.
         </p>
@@ -112,6 +123,8 @@ export default function Customers() {
           })}
         </div>
       )}
+
+      <Pagination page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} />
     </div>
   );
 }

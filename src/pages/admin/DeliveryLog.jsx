@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { usePagedSubscriptions, PAGE_SIZE } from "../../hooks/usePagedSubscriptions";
+import Pagination from "../../components/Pagination";
 import { useCatering } from "../../context/CateringContext";
 import { summarize, TOTAL } from "../../lib/subscription";
 import DeliveryGrid from "../../components/DeliveryGrid";
@@ -13,7 +15,7 @@ const ACTIONS = [
 
 export default function DeliveryLog() {
   const {
-    subscriptions,
+    error,
     updateDeliveryStatus,
     dayOffs,
     resolveDayOff,
@@ -23,6 +25,9 @@ export default function DeliveryLog() {
   } = useCatering();
 
   const [selected, setSelected] = useState({}); // { [subId]: date }
+  const [subsPage, setSubsPage] = useState(0);
+  const [subsStatus, setSubsStatus] = useState("aktif");
+  const subsList = usePagedSubscriptions({ page: subsPage, status: subsStatus });
   const [ownerHolidayDate, setOwnerHolidayDate] = useState(
     new Date().toISOString().slice(0, 10)
   );
@@ -35,13 +40,17 @@ export default function DeliveryLog() {
     updateDeliveryStatus(subId, date, status);
   }
 
-  function handleOwnerHoliday(e) {
+  async function handleOwnerHoliday(e) {
     e.preventDefault();
     if (!ownerHolidayDate) return;
-    const count = applyOwnerHoliday(
+    const count = await applyOwnerHoliday(
       ownerHolidayDate,
       ownerHolidayReason.trim() || "Libur / kendala dari pemilik"
     );
+    if (count === null) {
+      setOwnerHolidayNotice("Gagal mencatat libur pemilik. Coba lagi.");
+      return;
+    }
     setOwnerHolidayNotice(
       count > 0
         ? `Libur pemilik tanggal ${ownerHolidayDate} dicatat untuk ${count} langganan aktif.`
@@ -52,6 +61,12 @@ export default function DeliveryLog() {
 
   return (
     <div className="space-y-8">
+      {error && (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+          {error}
+        </p>
+      )}
+
       {/* Bagian 1: Persetujuan Libur Pelanggan */}
       <section className="space-y-3">
         <h1 className="text-2xl font-extrabold">Pengajuan Libur Pelanggan</h1>
@@ -213,9 +228,29 @@ export default function DeliveryLog() {
 
       {/* Bagian 4: Catat Pengantaran Harian */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-extrabold">Catat Pengantaran</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-2xl font-extrabold">Catat Pengantaran</h2>
+          <select
+            value={subsStatus}
+            onChange={(e) => {
+              setSubsStatus(e.target.value);
+              setSubsPage(0);
+            }}
+            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm"
+          >
+            <option value="aktif">Langganan Aktif</option>
+            <option value="selesai">Langganan Selesai</option>
+            <option value="semua">Semua</option>
+          </select>
+        </div>
 
-        {subscriptions.map((sub) => {
+        {subsList.error && <p className="text-sm font-semibold text-red-700">{subsList.error}</p>}
+        {subsList.loading && <p className="text-sm text-stone-500">Memuat data...</p>}
+        {!subsList.loading && subsList.rows.length === 0 && (
+          <p className="text-sm text-stone-500">Belum ada langganan pada kategori ini.</p>
+        )}
+
+        {subsList.rows.map((sub) => {
           const s = summarize(sub.deliveries);
           return (
             <div key={sub.id} className="space-y-3 rounded-2xl border border-stone-200 bg-white p-5">
@@ -259,6 +294,8 @@ export default function DeliveryLog() {
             </div>
           );
         })}
+
+        <Pagination page={subsPage} pageSize={PAGE_SIZE} total={subsList.total} onChange={setSubsPage} />
       </section>
     </div>
   );
